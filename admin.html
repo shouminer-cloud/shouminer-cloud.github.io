@@ -89,8 +89,8 @@ td input:focus,td select:focus{outline:none;background:var(--field);border-color
 @media(max-width:820px){
   #app{grid-template-columns:1fr}
   .side{position:sticky;top:0;height:auto;flex-direction:row;align-items:center;padding:10px 12px;z-index:20;flex-wrap:wrap;gap:6px}
-  .brand{display:none}.side nav{flex-direction:row;flex-wrap:wrap;margin-top:0;gap:4px;flex:1}.side nav button{padding:8px 12px}
-  .side .acct{margin:0;border:none;padding:0}.side .acct .dom{display:none}
+  .side{flex-wrap:nowrap}.brand{display:none}.side nav{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;margin-top:0;gap:4px;flex:1;scrollbar-width:none}.side nav::-webkit-scrollbar{display:none}.side nav button{padding:8px 10px;white-space:nowrap;flex:none}
+  .side .acct{margin:0;border:none;padding:0;flex:none;white-space:nowrap}.side .acct .dom{display:none}
   .tcards,.grid2{grid-template-columns:1fr}.main{padding-bottom:130px}
 }
 /* ── aligned to landing page · light · sharp edges · centered ── */
@@ -144,7 +144,7 @@ body{font-size:15px;line-height:1.65}
       <button data-tab="send">שליחה</button>
       <button data-tab="tracking">מעקב שליחות</button>
     </nav>
-    <div class="acct">שולח מ:<br><span class="dom">shira@music.shirahouminer.com</span><br><br><a id="logout">יציאה</a></div>
+    <div class="acct"><span class="dom">שולח מ:<br>shira@music.shirahouminer.com<br>תשובות מגיעות לג׳ימייל<br><br></span><a id="logout">יציאה</a></div>
   </aside>
   <main class="main">
     <section class="tab on" id="tab-works"><div class="h"><h2>המוזיקה</h2><span class="sub" id="worksSub"></span></div><div id="worksBody"></div></section>
@@ -163,9 +163,11 @@ const FN="https://krttlnkystsykrvjfzwk.supabase.co/functions/v1/admin";
 const KEY="sb_publishable_xWhjAb40w1nhj4O34UA0tQ_Tl8HLkD1";
 let PW=sessionStorage.getItem("pw")||"", DATA=null, curTrack=null, cFilter={q:"",cat:"all"};
 
-async function api(action,extra={}){
-  const r=await fetch(FN,{method:"POST",headers:{"Authorization":"Bearer "+KEY,"apikey":KEY,"Content-Type":"application/json"},body:JSON.stringify({password:PW,action,...extra})});
-  const j=await r.json().catch(()=>({error:"bad response"}));if(!r.ok) throw new Error(j.error||("HTTP "+r.status));return j;
+async function api(action,extra={},tries=0){
+  let r;try{r=await fetch(FN,{method:"POST",headers:{"Authorization":"Bearer "+KEY,"apikey":KEY,"Content-Type":"application/json"},body:JSON.stringify({password:PW,action,...extra})});}catch(e){if(tries<2){await new Promise(z=>setTimeout(z,900));return api(action,extra,tries+1);}throw new Error("אין חיבור לשרת");}
+  const j=await r.json().catch(()=>({error:"bad response"}));
+  if(!r.ok&&r.status!==401&&r.status!==400&&tries<2){await new Promise(z=>setTimeout(z,900));return api(action,extra,tries+1);}
+  if(!r.ok) throw new Error(j.error||("HTTP "+r.status));return j;
 }
 function toast(m,bad){const t=document.getElementById("toast");t.textContent=m;t.className="show"+(bad?" bad":"");setTimeout(()=>t.className="",2200);}
 function esc(s){return (s==null?"":String(s)).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
@@ -229,6 +231,8 @@ function openAlbum(){
   const al=DATA.album||{},ev=DATA.events[0]||{};
   openSheet("עריכת אלבום",`
     <div class="grid2"><div class="f"><label>שם האלבום</label><input id="al_title" value="${esc(al.title)}"></div><div class="f"><label>ז'אנר</label><input id="al_genre" value="${esc(al.genre)}" placeholder="אינדי / אלטרנטיב"></div></div>
+    <div class="grid2"><div class="f"><label>תאריך יציאת האלבום</label><input type="date" id="al_date" value="${esc(al.release_date)}"></div><div class="f"><label>טלפון ליצירת קשר</label><input id="al_phone" value="${esc(al.contact_phone)}" dir="ltr"></div></div>
+    <div class="f"><label>מייל ליצירת קשר</label><input id="al_email" value="${esc(al.contact_email)}" dir="ltr"><div class="hint">מופיעים בתחתית האתר.</div></div>
     <div class="f"><label>ביו · אודות</label><textarea id="al_bio" placeholder="הביוגרפיה שלך, בקול שלך. מופיעה באתר.">${esc(al.bio)}</textarea></div>
     <div class="f"><label>קומוניקט לאלבום</label><textarea id="al_comm" placeholder="הודעה קצרה על האלבום כולו.">${esc(al.communique)}</textarea></div>
     <div style="border-top:1px solid var(--edge);margin:16px 0 14px"></div>
@@ -243,7 +247,7 @@ function openAlbum(){
     <div style="margin-top:12px"><span class="saved" id="sv-al"></span></div>`);
   renderPhotos();
   const alId=al.id,evId=ev.id;
-  ["al_title","al_genre","al_bio","al_comm"].forEach(id=>document.getElementById(id).addEventListener("input",()=>autosave(async()=>{saving("sv-al");try{const d={title:v("al_title"),genre:v("al_genre"),bio:v("al_bio"),communique:v("al_comm")};await api("saveAlbum",{id:alId,data:d});Object.assign(DATA.album,d);saved("sv-al");document.querySelector("#worksBody .albumbar .nm").textContent=d.title||"(ללא שם עדיין)";}catch(e){toast("שגיאה בשמירה",1);}},"al")));
+  ["al_title","al_genre","al_bio","al_comm","al_date","al_phone","al_email"].forEach(id=>document.getElementById(id).addEventListener("input",()=>autosave(async()=>{saving("sv-al");try{const d={title:v("al_title"),genre:v("al_genre"),bio:v("al_bio"),communique:v("al_comm"),release_date:v("al_date")||null,contact_phone:v("al_phone")||null,contact_email:v("al_email")||null};await api("saveAlbum",{id:alId,data:d});Object.assign(DATA.album,d);saved("sv-al");document.querySelector("#worksBody .albumbar .nm").textContent=d.title||"(ללא שם עדיין)";}catch(e){toast("שגיאה בשמירה: "+e.message,1);}},"al")));
   ["ev_title","ev_date","ev_venue","ev_city"].forEach(id=>document.getElementById(id).addEventListener("input",()=>autosave(async()=>{saving("sv-al");try{await api("saveEvent",{id:evId||null,data:{title:v("ev_title"),event_date:v("ev_date")||null,venue:v("ev_venue"),city:v("ev_city")}});saved("sv-al");if(!evId)DATA=await api("get");}catch(e){toast("שגיאה בשמירה",1);}},"ev")));
 }
 function openAddTrack(){
