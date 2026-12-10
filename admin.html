@@ -446,13 +446,14 @@ function openEditContact(id){
     <div class="grid2"><div class="f"><label>ערוץ</label><select id="ec_chan"><option value="email" ${c.channel_type==="email"?"selected":""}>מייל</option><option value="form" ${c.channel_type==="form"?"selected":""}>טופס</option><option value="phone" ${c.channel_type==="phone"?"selected":""}>טלפון</option><option value="unknown" ${c.channel_type==="unknown"?"selected":""}>—</option></select></div>
     <div class="f"><label>סגנון / ז'אנר</label><input id="ec_style" value="${esc(c.style)}"></div></div>
     <div class="f"><label>כתובת / מייל</label><input id="ec_contact" value="${esc(c.contact)}" style="direction:ltr;text-align:right"></div>
-    <div class="f"><label>תפקיד</label><input id="ec_role" value="${esc(c.role)}"></div>
+    <div class="grid2"><div class="f"><label>תפקיד</label><input id="ec_role" value="${esc(c.role)}"></div>
+    <div class="f"><label>פנייה במייל</label><select id="ec_gender">${[["m","זכר · תאזין"],["f","נקבה · תאזיני"],["p","רבים · תאזינו"],["n","לא ידוע · תאזין/י"]].map(([k,l])=>`<option value="${k}" ${(c.gender||"n")===k?"selected":""}>${l}</option>`).join("")}</select></div></div>
     <div class="f"><label>המשפט האישי (נכנס למייל במקום {אישי})</label><textarea id="ec_note" class="lyr">${esc(c.personal_note)}</textarea><div class="hint">מופיע בפתיחת המייל האישי לאיש הקשר הזה. אפשר לערוך חופשי.</div></div>
     <div style="display:flex;gap:10px;margin-top:12px;align-items:center"><span class="saved" id="sv-ec"></span><button class="btn" onclick="saveEditContact('${id}')">שמירה</button><button class="btn ghost sm danger" style="margin-inline-start:auto" onclick="delRow('${id}','${esc(c.name)}')">מחיקה</button></div>`);
 }
 async function saveEditContact(id){
   saving("sv-ec");
-  const data={name:v("ec_name"),category:v("ec_cat"),channel_type:v("ec_chan"),style:v("ec_style"),contact:v("ec_contact"),role:v("ec_role"),personal_note:v("ec_note")};
+  const data={name:v("ec_name"),category:v("ec_cat"),channel_type:v("ec_chan"),style:v("ec_style"),contact:v("ec_contact"),role:v("ec_role"),gender:v("ec_gender"),personal_note:v("ec_note")};
   const c=DATA.contacts.find(x=>x.id===id);if(c)Object.assign(c,data);
   try{await api("saveContact",{id,data});saved("sv-ec");renderContacts();}catch(e){toast("שגיאה: "+e.message,1);}
 }
@@ -523,7 +524,7 @@ function renderSend(){
     <div class="f"><label>שיר</label><select id="s_track" onchange="sendTrackId=this.value;renderSend()">${DATA.tracks.map(x=>`<option value="${x.id}" ${x.id===t.id?"selected":""}>${esc(x.title)}</option>`).join("")}</select></div>
     <div class="f"><label>תבנית מייל</label><div style="display:flex;gap:8px;flex-wrap:wrap"><select id="s_tmpl" onchange="applyTemplate(this.value)" style="flex:1;min-width:150px"><option value="">— תבנית שמורה —</option>${TEMPLATES.map(x=>`<option value="${x.id}" ${tmpl&&x.id===tmpl.id?"selected":""}>${esc(x.name)}</option>`).join("")}</select><button class="btn ghost sm" onclick="saveTemplate()">שמירה</button><button class="btn ghost sm" onclick="delTemplate()">מחיקה</button></div></div>
     <div class="f"><label>נושא</label><input id="s_subject" value="${esc(defSubject)}"></div>
-    <div class="f"><label>גוף המייל <span class="hint" style="display:inline">— {שם פרטי}, {אישי}, {קומוניקט} מתמלאים לכל נמען</span></label><textarea id="s_body" style="min-height:170px">${esc(defBody)}</textarea></div>
+    <div class="f"><label>גוף המייל <span class="hint" style="display:inline">— {שם פרטי}, {אישי} מתמלאים לכל נמען · {תאזין|תאזיני|תאזינו} לפי מין · {כפתור} = הכפתור לעמוד השיר</span></label><textarea id="s_body" style="min-height:170px">${esc(defBody)}</textarea></div>
     <label class="chk" style="display:flex;align-items:center;gap:8px;margin:2px 0 12px;font-size:13.5px"><input type="checkbox" id="s_audio" checked style="width:16px;height:16px;accent-color:var(--sage)"> צירוף קבצי האודיו${(t.audio_mp3_url||t.audio_wav_url)?"":` <span class="hint" style="display:inline">— אין קבצים לשיר</span>`}</label>
     <button class="btn ghost sm" onclick="sendTest()">✉️ מייל בדיקה לעצמי</button>
   </div>
@@ -543,7 +544,8 @@ function renderSend(){
   <div style="margin-top:8px"><a onclick="goTab('tracking')" style="font-size:13px">↻ מעקב שליחות מפורט</a></div>`;
 }
 function filterRcpt(){const q=(v("rcptFilter")||"").trim().toLowerCase();document.querySelectorAll(".srow").forEach(r=>{r.style.display=(!q||(r.dataset.s||"").includes(q))?"flex":"none";});}
-function fillCompose(body,c){return (body||"").replace(/\{שם פרטי\}|\{firstname\}/g,(c.name||"").split(" ")[0]).replace(/\{name\}|\{שם\}|\{שם התחנה\}/g,c.name||"").replace(/\{אישי\}|\{personal\}/g,c.personal_note||"").replace(/\n{3,}/g,"\n\n");}
+function gfill(t,g){return t.replace(/\{([^{}|\n]+)\|([^{}|\n]+)(?:\|([^{}|\n]*))?(?:\|([^{}|\n]*))?\}/g,(_,m,f,p,n)=>g==="m"?m:g==="f"?f:g==="p"?(p??m):(n??(m+"/"+f)));}
+function fillCompose(body,c){return gfill((body||"").replace(/\{שם פרטי\}|\{firstname\}/g,(c.name||"").split(" ")[0]).replace(/\{name\}|\{שם\}|\{שם התחנה\}/g,c.name||"").replace(/\{אישי\}|\{personal\}/g,c.personal_note||"").replace(/\n{3,}/g,"\n\n"),c.gender||"n");}
 function openCompose(id){const c=DATA.contacts.find(x=>x.id===id);if(!c)return;
   const st=sentMap(sendTrackId)[id];
   const body=fillCompose(v("s_body"),c);
